@@ -17,6 +17,7 @@ from pqsacp import (
     ResumeResponder,
     handshake,
 )
+from pqsacp.codec import DEFAULT_WIRE
 from pqsacp.wire import sha256
 
 
@@ -52,11 +53,12 @@ MODES = {
 STEPS = ("flow1_I", "flow2_R", "flow3_I", "finish_R")
 
 
-def pair(suite, psk: bool = False):
+def pair(suite, psk: bool = False, wire: str = DEFAULT_WIRE):
     """A fresh CA and two enrolled agents that have completed one handshake
     (so certificates are cached and a resumption ticket exists)."""
     ca = CA.create(suite)
-    a, b = Agent.enroll(b"static-agent", ca), Agent.enroll(b"orchestrator", ca)
+    a = Agent.enroll(b"static-agent", ca, wire=wire)
+    b = Agent.enroll(b"orchestrator", ca, wire=wire)
     if psk:
         k = os.urandom(32)
         a.set_psk(b.agent_id, k)
@@ -89,13 +91,15 @@ def step_times(mk_i, mk_r, a, b) -> tuple[float, float, float, float]:
     return (t1 - t0) / 1e3, (t2 - t1) / 1e3, (t3 - t2) / 1e3, (t4 - t3) / 1e3
 
 
-def byte_breakdown(suite, sizes) -> dict:
-    """Split full-handshake bytes into certificates, CertificateVerify,
-    key-establishment material and everything else (nonces, MACs, framing)."""
+def byte_breakdown(suite, sizes, expansion: int = 1) -> dict:
+    """Split full-handshake bytes into certificates (public keys and CA
+    signatures), CertificateVerify, key-establishment material and everything
+    else (identities, nonces, MACs, timestamps, framing). expansion is the
+    codec's wire bytes per byte of binary content (2 for hex in JSON)."""
     sig, kem = suite.sig, suite.kem
-    certs = 2 * (sig.pk_len + sig.sig_len)
-    cvs = 2 * sig.sig_len
-    kex = kem.pk_len + kem.ct_len
+    certs = 2 * (sig.pk_len + sig.sig_len) * expansion
+    cvs = 2 * sig.sig_len * expansion
+    kex = (kem.pk_len + kem.ct_len) * expansion
     return {
         "certificates": certs,
         "cert_verify": cvs,

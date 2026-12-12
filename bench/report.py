@@ -206,6 +206,9 @@ def export_csv(R, out):
         "availability_scatter_pq": ("availability", "scatter_pq"),
         "throughput": ("throughput", "rows"),
         "responder_capacity": ("throughput", "responder_capacity"),
+        "verdicts": ("verdicts", "rows"),
+        "cap": ("cap", "rows"),
+        "baseline_vs_paper": ("baseline", "rows"),
     }
     for fname, (exp, key) in plan.items():
         d = R.data(exp)
@@ -273,11 +276,12 @@ def build_tables(R):
         T.append(
             Table(
                 "handshake",
-                "Full handshake: bytes, CPU (ms, mean [95% CI]) split by party, and loopback TCP latency (ms).",
+                "Full handshake in the published JSON format: bytes per flow and in total, the same messages in binary encoding, CPU (ms, mean [95% CI]) split by party, and loopback TCP latency (ms).",
                 [
                     "Suite",
                     "Flow 1/2/3 (B)",
                     "Total (B)",
+                    "Binary (B)",
                     "CPU both",
                     "Initiator",
                     "Responder",
@@ -288,6 +292,7 @@ def build_tables(R):
                         r["suite"],
                         "/".join(intc(b) for b in r["bytes_flow"]),
                         intc(r["bytes_total"]),
+                        intc(r["bytes_total_binary"]) if "bytes_total_binary" in r else "—",
                         ci(r["cpu_ms"]),
                         num(r["initiator_ms"]["mean"]),
                         num(r["responder_ms"]["mean"]),
@@ -536,6 +541,81 @@ def build_tables(R):
                 ["Suite", "Form", "1 worker", "Max (workers)", "Speed-up", "Responder/core"],
                 rows,
                 align="ll" + "r" * 4,
+            )
+        )
+
+    if d := R.data("baseline"):
+
+        def pv(r):
+            if r["paper"] is None:
+                return "—"
+            sd = f" ± {num(r['paper_sd'], 1 if r['unit'] != 'ms' else 2)}" if r["paper_sd"] else ""
+            return (
+                intc(r["paper"])
+                if r["unit"] == "B"
+                else num(r["paper"], 1 if r["unit"] != "ms" else 2)
+            ) + sd
+
+        def ov(r):
+            d_ = 1 if r["unit"] != "ms" else 2
+            if r["unit"] == "B":
+                return intc(r["ours"])
+            lo, hi = r["ours_ci"]
+            return f"{num(r['ours'], d_)} [{num(lo, d_)}, {num(hi, d_)}]"
+
+        T.append(
+            Table(
+                "baseline",
+                f"Classical SACP (suite C, published JSON format) against the published measurements. Paper: {d['paper_hardware']}, mean ± sd; this run: mean [95% CI].",
+                ["Source", "Metric", "Paper", "This run", "Unit"],
+                [[r["table"], r["metric"], pv(r), ov(r), r["unit"]] for r in d["rows"]],
+                align="llrrl",
+                note="Different processors and library versions: compare orders of magnitude, not decimals. The binary row has no published counterpart.",
+            )
+        )
+
+    if d := R.data("verdicts"):
+        T.append(
+            Table(
+                "verdicts",
+                "Signed verdicts (Eq. 10): DETECTION_RESULT message size and time to sign and encode, and to decode and verify (µs, mean [95% CI]).",
+                ["Suite", "Signature", "JSON (B)", "Binary (B)", "Sign", "Verify"],
+                [
+                    [
+                        r["suite"],
+                        r["sig"],
+                        intc(r["bytes_json"]),
+                        intc(r["bytes_binary"]),
+                        ci(r["sign_us"], 1),
+                        ci(r["verify_us"], 1),
+                    ]
+                    for r in d["rows"]
+                ],
+                align="llrrrr",
+                wide=True,
+            )
+        )
+
+    if d := R.data("cap"):
+        T.append(
+            Table(
+                "cap",
+                f"Capability attestation (Algorithm 2) over SACP with {d['transport']}: bytes of the four CAP messages, bytes on the wire, and CPU of both parties per run (ms, mean [95% CI]), for k samples.",
+                ["Suite", "Signature", "k", "CAP messages (B)", "On the wire (B)", "CPU per run"],
+                [
+                    [
+                        r["suite"],
+                        r["sig"],
+                        r["k"],
+                        intc(r["message_bytes"]),
+                        intc(r["wire_bytes"]),
+                        ci(r["cpu_ms"]),
+                    ]
+                    for r in d["rows"]
+                ],
+                align="llrrrr",
+                wide=True,
+                note="CAP commitments are SHA-256 based, so the CAP messages are the same for every suite; the difference is the record layer's signatures.",
             )
         )
 
@@ -866,6 +946,67 @@ def build_figures(R, out, formats):
         )
         save(fig, "fig7_availability")
 
+    # Fig. 9 — provenance: signed verdicts and CAP runs per suite.
+    ver, capd = R.data("verdicts"), R.data("cap")
+    if ver and ver["rows"] and capd and capd["rows"]:
+        k_fig = (
+            max(r["k"] for r in capd["rows"] if r["k"] <= 64)
+            if any(r["k"] <= 64 for r in capd["rows"])
+            else max(r["k"] for r in capd["rows"])
+        )
+        vrows = ver["rows"]
+        crows = [r for r in capd["rows"] if r["k"] == k_fig]
+        fig, axes = plt.subplots(1, 2, figsize=(style.TWO_COLUMN_IN, 2.1))
+        ax = axes[0]
+        xs = range(len(vrows))
+        ax.bar(
+            xs,
+            [r["bytes_json"] for r in vrows],
+            width=0.6,
+            color=style.PALETTE[0],
+            edgecolor="white",
+            linewidth=0.6,
+        )
+        ax.set_xticks(list(xs), [r["suite"] for r in vrows])
+        ax.set_yscale("log")
+        ax.yaxis.set_major_formatter(FuncFormatter(bytes_fmt))
+        ax.yaxis.set_minor_formatter(NullFormatter())
+        ax.set_ylim(100, max(r["bytes_json"] for r in vrows) * 2)
+        ax.set_ylabel("Bytes (log)")
+        ax.set_title("(a) Signed verdict (Eq. 10)", loc="left")
+        ax = axes[1]
+        xs = range(len(crows))
+        ax.bar(
+            xs,
+            [r["wire_bytes"] for r in crows],
+            width=0.6,
+            color=style.PALETTE[1],
+            hatch=style.HATCHES[1],
+            edgecolor="white",
+            linewidth=0.6,
+            label="on the wire",
+        )
+        ax.axhline(
+            crows[0]["message_bytes"],
+            color="#444444",
+            linestyle=":",
+            linewidth=1,
+            label="CAP messages",
+        )
+        ax.set_xticks(list(xs), [r["suite"] for r in crows])
+        ax.set_yscale("log")
+        ax.yaxis.set_major_formatter(FuncFormatter(bytes_fmt))
+        ax.yaxis.set_minor_formatter(NullFormatter())
+        ax.set_ylim(
+            min(100, crows[0]["message_bytes"] / 2), max(r["wire_bytes"] for r in crows) * 2
+        )
+        ax.set_title(f"(b) One CAP run, k = {k_fig}", loc="left")
+        ax.legend(loc="upper left", fontsize=6.5)
+        for a_ in axes:
+            a_.grid(axis="y", which="major")
+        fig.tight_layout()
+        save(fig, "fig9_provenance")
+
     # Fig. 8 — throughput scaling.
     tp = R.data("throughput")
     if tp and tp["rows"]:
@@ -922,6 +1063,7 @@ CAPTIONS = {
     "fig6_links": "Handshake completion time on constrained links per form (measured with netem when available, otherwise modelled; the y-label says which).",
     "fig7_availability": "Simulated handshake bytes per round of participation against client availability: full handshake on every reconnect (solid) or resumption (dashed). MNAR population, tickets never expire.",
     "fig8_throughput": "Complete handshakes per second against worker processes.",
+    "fig9_provenance": "Provenance under each suite: (a) size of one signed verdict in the published JSON format; (b) bytes on the wire for one capability attestation (four messages, one signature per record), against the CAP messages themselves (dotted).",
 }
 
 

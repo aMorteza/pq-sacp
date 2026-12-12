@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 
 RESEARCH_QUESTIONS = {
+    "RQ0": "Does the reimplementation reproduce the published SACP: its message format, "
+    "sizes and primitive costs?",
     "RQ1": "What does post-quantum migration cost SACP's handshake (bytes, CPU, latency), "
     "and where do the bytes go?",
     "RQ2": "How much of that cost do cached certificates and session resumption recover?",
@@ -23,6 +25,8 @@ RESEARCH_QUESTIONS = {
     "reconnect cost on the signature scheme, and how is cost distributed when "
     "availability is missing-not-at-random?",
     "RQ7": "What responder (orchestrator) capacity does each suite allow on a multi-core machine?",
+    "RQ8": "What does post-quantum migration cost verdict provenance (Eq. 10) and capability "
+    "attestation (Algorithm 2)?",
 }
 
 # Experiment name -> (research questions, one-line description). Order = run order.
@@ -32,11 +36,14 @@ EXPERIMENTS = {
     "handshake": (("RQ1", "RQ2", "RQ4"), "Bytes and CPU of every suite x handshake form"),
     "tcp": (("RQ1", "RQ2"), "Handshake latency over loopback TCP"),
     "records": (("RQ3", "RQ4"), "Record overhead and CPU vs checkpoint batch size, anchors"),
+    "verdicts": (("RQ0", "RQ8"), "Signed verdicts (Eq. 10): message size, sign and verify time"),
+    "cap": (("RQ8",), "Capability attestation (Algorithm 2) over SACP records"),
     "attribution": (("RQ3",), "Attribution latency vs bytes (derived from measurements)"),
     "links": (("RQ5",), "Modelled handshake time on constrained link profiles"),
     "netem": (("RQ5",), "Measured handshake time under tc netem (needs root or sudo -n)"),
     "availability": (("RQ6",), "Monte Carlo of intermittent clients using measured costs"),
     "throughput": (("RQ7",), "Handshakes per second against number of worker processes"),
+    "baseline": (("RQ0",), "Classical SACP against the published Tables 4 and 7 (derived)"),
 }
 
 
@@ -58,6 +65,7 @@ class Preset:
     slow_tests: bool  # include SLH-DSA test cases
     batches: tuple = (1, 16, 64, 256, 1024)
     anchor_batches: tuple = (64, 256, 1024)
+    cap_ks: tuple = (16, 64, 256)  # CAP challenge sizes (samples per run)
     netem_profiles: tuple = (
         # name, one-way delay, rate, loss
         ("WAN", "30ms", "50mbit", "0%"),
@@ -95,6 +103,7 @@ PRESETS = {
         slow_tests=False,
         batches=(1, 16, 64),
         anchor_batches=(64,),
+        cap_ks=(16,),
     ),
     "quick": Preset(
         "quick",

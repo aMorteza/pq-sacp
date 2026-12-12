@@ -43,6 +43,7 @@ DEPENDS = {
     "netem": ("handshake",),
     "availability": ("handshake", "links"),
     "throughput": ("handshake",),
+    "baseline": ("primitives", "handshake", "tcp", "verdicts"),
 }
 
 
@@ -50,6 +51,7 @@ def _functions():
     from bench.exp_availability import exp_availability
     from bench.exp_derived import exp_attribution
     from bench.exp_measured import exp_handshake, exp_primitives, exp_records, exp_tcp
+    from bench.exp_provenance import exp_baseline, exp_cap, exp_verdicts
     from bench.exp_system import exp_netem, exp_tests
     from bench.exp_throughput import exp_throughput
     from bench.linkmodel import exp_links
@@ -65,6 +67,9 @@ def _functions():
         "netem": exp_netem,
         "availability": exp_availability,
         "throughput": exp_throughput,
+        "verdicts": exp_verdicts,
+        "cap": exp_cap,
+        "baseline": exp_baseline,
     }
 
 
@@ -141,7 +146,9 @@ def environment(P) -> dict:
         "started_utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "host": socket.gethostname(),
         "pq_sacp_commit": _cmd("git", "-C", ROOT, "rev-parse", "--short", "HEAD"),
-        "pq_sacp_dirty": bool(_cmd("git", "-C", ROOT, "status", "--porcelain")),
+        "pq_sacp_dirty": bool(
+            _cmd("git", "-C", ROOT, "status", "--porcelain", "--untracked-files=no")
+        ),
         "python": sys.version.split()[0],
         "cryptography": cryptography.__version__,
         "openssl": openssl,

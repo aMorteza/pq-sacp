@@ -27,6 +27,7 @@ from bench.harness import (
 from bench.stats import summarize
 from pqsacp import CA, SUITES, Agent, AnchorCA, Session, handshake
 from pqsacp import oqs as _oqs
+from pqsacp.codec import DEFAULT_WIRE, codec
 from pqsacp.suites import (
     MLKEM768,
     MLKEM1024,
@@ -160,6 +161,7 @@ def exp_handshake(P, ctx):
         for mode, (mk_i, mk_r, psk) in selected_modes(P):
             a, b = pair(suite, psk)
             sizes = run_once(mk_i, mk_r, a, b)
+            sizes_bin = run_once(mk_i, mk_r, *pair(suite, psk, wire="binary"))
             n = iterations(partial(run_once, mk_i, mk_r, a, b), P.n_hs, P.budget_s)
             total, steps = [], {s: [] for s in STEPS}
             for _ in range(P.repeats):
@@ -176,8 +178,11 @@ def exp_handshake(P, ctx):
                 "kem": suite.kem.name,
                 "sig": suite.sig.name,
                 "description": suite.description,
+                "wire": DEFAULT_WIRE,
                 "bytes_flow": list(sizes),
                 "bytes_total": sum(sizes),
+                "bytes_flow_binary": list(sizes_bin),
+                "bytes_total_binary": sum(sizes_bin),
                 "cpu_ms": summarize(total, "ms", P.seed),
                 "steps_us": {s: summarize(v, "us", P.seed) for s, v in steps.items()},
             }
@@ -193,7 +198,7 @@ def exp_handshake(P, ctx):
             row["initiator_ms"] = summarize([[v / 1e3 for v in r] for r in ini], "ms", P.seed)
             row["responder_ms"] = summarize([[v / 1e3 for v in r] for r in res], "ms", P.seed)
             if mode == "full":
-                row["bytes_breakdown"] = byte_breakdown(suite, sizes)
+                row["bytes_breakdown"] = byte_breakdown(suite, sizes, codec(DEFAULT_WIRE).expansion)
             rows.append(row)
             ctx["log"](f"handshake {sid}/{mode}: {sum(sizes)} B, n={n}x{P.repeats}")
     return {"rows": rows}

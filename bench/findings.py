@@ -44,6 +44,64 @@ def findings_markdown(R) -> str:
 
     tcp = {(r["suite"], r["mode"]): r for r in (R.data("tcp") or {}).get("rows", [])}
 
+    # ---------------------------------------------------------------- RQ0
+    base = {r["metric"]: r for r in (R.data("baseline") or {}).get("rows", [])}
+
+    def rq0_format():
+        r = base["Handshake bytes (full, JSON)"]
+        return (
+            "Handshake, verdict and CAP messages follow the published JSON format field by "
+            f"field (Appendix B). The classical handshake is {r['ours']:,} B against "
+            f"{r['paper']:,} B in the paper's Table 4 ({_pct(r['ours'], r['paper']):+.0f}%; the "
+            "paper does not specify how certificates and identifiers are encoded). [baseline]"
+        )
+
+    def rq0_latency():
+        r = base["Handshake latency, loopback"]
+        return (
+            f"Classical handshake latency over loopback: {r['ours']:.2f} ms "
+            f"(95% CI {r['ours_ci'][0]:.2f}–{r['ours_ci'][1]:.2f}) against "
+            f"{r['paper']:.2f} ± {r['paper_sd']:.2f} ms published. [baseline]"
+        )
+
+    def rq0_prims():
+        pairs = []
+        for name in (
+            "Ed25519 verify (64 B msg)",
+            "X25519 shared secret",
+            "Ed25519 sign (64 B msg)",
+        ):
+            r = base[name]
+            pairs.append(f"{name.split(' (')[0]} {r['ours']:.1f} vs {r['paper']:.1f} µs")
+        r = base["AES-256-GCM enc (1 KB)"]
+        far = r["paper"] / r["ours"]
+        tail = (
+            f" AES-256-GCM on 1 KB takes {r['ours']:.1f} µs against {r['paper']:.1f} µs "
+            f"published ({far:.0f}× apart); the published description does not say what that "
+            "timing includes."
+            if far > 3 or far < 1 / 3
+            else ""
+        )
+        return (
+            "Primitive costs (this run vs published, different processors): "
+            + "; ".join(pairs)
+            + "."
+            + tail
+            + " [baseline]"
+        )
+
+    def rq0_verdict():
+        s_, v_ = (
+            base["Verdict signature (sign + encode)"],
+            base["Verdict verification (decode + verify)"],
+        )
+        return (
+            f"Signing a verdict takes {s_['ours']:.1f} µs and verifying it {v_['ours']:.1f} µs, "
+            f"against {s_['paper']:.1f} and {v_['paper']:.1f} µs published. [baseline]"
+        )
+
+    section("RQ0", [g(rq0_format), g(rq0_latency), g(rq0_prims), g(rq0_verdict)])
+
     # ---------------------------------------------------------------- RQ1
     def rq1_bytes():
         c, hk, pq = hs[("C", "full")], hs[("HK", "full")], hs[("PQ", "full")]
@@ -78,7 +136,18 @@ def findings_markdown(R) -> str:
         c, pq = tcp[("C", "full")]["latency_ms"], tcp[("PQ", "full")]["latency_ms"]
         return f"Loopback TCP handshake latency: {_ci(c)} classical vs {_ci(pq)} PQ. [handshake]"
 
-    section("RQ1", [g(rq1_bytes), g(rq1_share), g(rq1_cpu), g(rq1_tcp)])
+    def rq1_encoding():
+        c, pq = hs[("C", "full")], hs[("PQ", "full")]
+        saving = _pct(pq["bytes_total_binary"], pq["bytes_total"])
+        return (
+            f"Encoding matters: in the published JSON format (binary fields hex-encoded) the PQ "
+            f"handshake is {pq['bytes_total']:,} B; the same fields in binary take "
+            f"{pq['bytes_total_binary']:,} B ({saving:.0f}%). "
+            f"PQ is {pq['bytes_total'] / c['bytes_total']:.1f}× classical in JSON and "
+            f"{pq['bytes_total_binary'] / c['bytes_total_binary']:.1f}× in binary. [handshake]"
+        )
+
+    section("RQ1", [g(rq1_bytes), g(rq1_share), g(rq1_encoding), g(rq1_cpu), g(rq1_tcp)])
 
     # ---------------------------------------------------------------- RQ2
     def rq2_pq():
@@ -333,6 +402,46 @@ def findings_markdown(R) -> str:
 
     section("RQ7", [g(rq7), g(rq7_resp)])
 
+    # ---------------------------------------------------------------- RQ8
+    ver = {r["suite"]: r for r in (R.data("verdicts") or {}).get("rows", [])}
+    caprows = (R.data("cap") or {}).get("rows", [])
+
+    def rq8_size():
+        c, pq = ver["C"], ver["PQ"]
+        extra = [
+            f"{ver[s]['bytes_json']:,} B with {ver[s]['sig']}" for s in ("FN", "SLH") if s in ver
+        ]
+        return (
+            f"A signed verdict (Eq. 10) is {c['bytes_json']:,} B classical and "
+            f"{pq['bytes_json']:,} B with ML-DSA-65 ({pq['bytes_json'] / c['bytes_json']:.1f}×)"
+            + (", " + ", ".join(extra) if extra else "")
+            + ". [verdicts]"
+        )
+
+    def rq8_time():
+        c, pq = ver["C"], ver["PQ"]
+        return (
+            f"Signing a verdict takes {_ci(c['sign_us'], 'µs', 1)} classical vs "
+            f"{_ci(pq['sign_us'], 'µs', 1)} with ML-DSA-65; verifying "
+            f"{_ci(c['verify_us'], 'µs', 1)} vs {_ci(pq['verify_us'], 'µs', 1)}. [verdicts]"
+        )
+
+    def rq8_cap():
+        ks = sorted({r["k"] for r in caprows})
+        k = 64 if 64 in ks else ks[-1]
+        by = {r["suite"]: r for r in caprows if r["k"] == k}
+        c, pq = by["C"], by["PQ"]
+        return (
+            f"CAP itself needs no migration: its commitments are SHA-256, and its four messages "
+            f"are {c['message_bytes']:,} B for k = {k} samples in every suite. Carried over SACP "
+            f"with a signature per record (Eq. 9), one run costs {c['wire_bytes']:,} B classical "
+            f"and {pq['wire_bytes']:,} B with ML-DSA-65 "
+            f"({pq['wire_bytes'] / c['wire_bytes']:.1f}×), and "
+            f"{c['cpu_ms']['mean']:.2f} vs {pq['cpu_ms']['mean']:.2f} ms of CPU. [cap]"
+        )
+
+    section("RQ8", [g(rq8_size), g(rq8_time), g(rq8_cap)])
+
     t = R.data("tests")
     out += [
         "## Validation",
@@ -351,6 +460,8 @@ def findings_markdown(R) -> str:
         f"{e.get('cryptography')} ({e.get('openssl')}), liboqs {e.get('liboqs')} "
         f"({e.get('liboqs_commit')}); pq-sacp {e.get('pq_sacp_commit')}"
         f"{' (modified)' if e.get('pq_sacp_dirty') else ''}.",
+        "* Messages in the published JSON format (Appendix B of the SACP paper); record "
+        "frames binary.",
         f"* Preset `{e['preset']['name']}`: {e['preset']['repeats']} independent "
         f"repetition(s) with fresh keys; 95% confidence intervals are "
         + (
