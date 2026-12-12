@@ -1,0 +1,119 @@
+{
+  "schema": 3,
+  "started_utc": "2026-12-12T03:26:49Z",
+  "pq_sacp_commit": "8b47b02",
+  "pq_sacp_dirty": true,
+  "python": "3.12.16",
+  "cryptography": "51.0.1",
+  "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+  "liboqs": "0.18.0-dev",
+  "liboqs_path": "<repo>/.deps/oqs/lib/liboqs.so",
+  "liboqs_commit": "43f2367590aa",
+  "numpy": "2.5.5",
+  "matplotlib": "3.11.2",
+  "os": "Linux 5.14.0-687.54.1.el9_8.x86_64",
+  "machine": "x86_64",
+  "cpu": "Intel(R) Xeon(R) w7-3455",
+  "cpus": 48,
+  "cpus_usable": 48,
+  "loadavg_start": [
+    0.02,
+    0.17,
+    0.12
+  ],
+  "cpu_governor": "powersave",
+  "gpu": "NVIDIA RTX A5000\nNVIDIA RTX A5000\nNVIDIA RTX A5000 (not used: all cryptography runs on the CPU)",
+  "suites": [
+    "C",
+    "HK",
+    "H",
+    "PQ",
+    "PQ44",
+    "PQ87",
+    "HQ",
+    "SLH",
+    "SLHf",
+    "FN"
+  ],
+  "preset": {
+    "name": "final",
+    "repeats": 5,
+    "n_op": 1000,
+    "n_hs": 300,
+    "n_tcp": 200,
+    "n_rec": 1024,
+    "budget_s": 4.0,
+    "tput_seconds": 5.0,
+    "tput_max_workers": 0,
+    "sim_clients": 5000,
+    "sim_rounds": 5000,
+    "netem_n": 20,
+    "netem": "auto",
+    "slow_tests": true,
+    "batches": [
+      1,
+      16,
+      64,
+      256,
+      1024
+    ],
+    "anchor_batches": [
+      64,
+      256,
+      1024
+    ],
+    "netem_profiles": [
+      [
+        "WAN",
+        "30ms",
+        "50mbit",
+        "0%"
+      ],
+      [
+        "LTE-M",
+        "100ms",
+        "1mbit",
+        "0%"
+      ],
+      [
+        "LTE-M, 1% loss",
+        "100ms",
+        "1mbit",
+        "1%"
+      ],
+      [
+        "NB-IoT",
+        "300ms",
+        "60kbit",
+        "0%"
+      ]
+    ],
+    "netem_suites": [
+      "C",
+      "HK",
+      "PQ",
+      "PQ87",
+      "HQ",
+      "FN"
+    ],
+    "netem_modes": [
+      "full",
+      "cached",
+      "resume+KEM"
+    ],
+    "tput_suites": [
+      "C",
+      "HK",
+      "PQ",
+      "PQ44",
+      "PQ87",
+      "HQ",
+      "FN",
+      "SLHf"
+    ],
+    "suites": null,
+    "modes": null,
+    "seed": 20261206,
+    "extra": {}
+  }
+}
