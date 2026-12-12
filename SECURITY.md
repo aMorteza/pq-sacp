@@ -6,6 +6,6 @@ makes no attempt at constant-time behaviour beyond what the underlying
 libraries (`cryptography`/OpenSSL and liboqs) provide, and it must not be used
 to protect real data.
 
-If you find a flaw in the protocol design (`DESIGN.md`) or in the
-implementation, please open an issue, or contact the author privately through
+If you find a flaw in the protocol design ([DESIGN.md](DESIGN.md)) or in the
+implementation, please [open an issue](https://github.com/aMorteza/pq-sacp/issues), or contact the author privately through
 the email on his GitHub profile if the issue is sensitive.
