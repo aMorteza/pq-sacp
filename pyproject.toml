@@ -43,6 +43,7 @@ addopts = "-q"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = [".deps", "results"]  # built liboqs sources, run outputs
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
