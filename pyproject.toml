@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pq-sacp"
+version = "0.5.0"
+description = "Post-quantum extension of the Secure Agent Communication Protocol (SACP): implementation, tests and benchmarks"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Amirhosein Morteza" }]
+requires-python = ">=3.12"
+dependencies = ["cryptography>=50"]
+keywords = [
+    "post-quantum cryptography", "ML-KEM", "ML-DSA", "SLH-DSA", "HQC",
+    "authenticated key exchange", "multi-agent systems", "benchmark",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security :: Cryptography",
+]
+
+[project.urls]
+Repository = "https://github.com/aMorteza/pq-sacp"
+Issues = "https://github.com/aMorteza/pq-sacp/issues"
+
+[project.optional-dependencies]
+report = ["matplotlib>=3.8", "numpy>=1.26"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.setuptools]
+packages = ["pqsacp", "bench"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E741"]
+
+[tool.ruff.lint.per-file-ignores]
+"bench/report.py" = ["E501"]  # table captions and notes
+
+[tool.ruff.lint.isort]
+known-first-party = ["pqsacp", "bench"]
