@@ -79,6 +79,10 @@ def test_report_outputs(tiny_run):
         tex = open(os.path.join(rep, "tables", f"{name}.tex")).read()
         assert "\\toprule" in tex and "\\bottomrule" in tex
         assert "_" not in tex.replace("\\_", "")
+    for f in os.listdir(os.path.join(rep, "tables")):
+        if f.endswith(".tex"):
+            tex = open(os.path.join(rep, "tables", f), encoding="utf-8").read()
+            assert tex.isascii(), f"non-ASCII character in {f}"
     with open(os.path.join(rep, "csv", "handshake.csv")) as f:
         rows = list(csv.DictReader(f))
     assert {r["suite"] for r in rows} == {"C", "PQ"}
