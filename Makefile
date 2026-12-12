@@ -15,7 +15,7 @@ help:
 	@echo "lint       ruff check;  format: ruff format"
 	@echo "smoke      every experiment at tiny sizes (about 3 minutes): checks the setup"
 	@echo "quick      every experiment at reduced sizes (about 7 minutes)"
-	@echo "final      the run for the paper (about 1 hour; see RUNNING.md)"
+	@echo "final      the run for the paper (30-60 minutes; see RUNNING.md)"
 	@echo "resume     continue an interrupted final run: make resume RUN=results/final-..."
 	@echo "report     regenerate the report of RUN=$(RUN)"
 	@echo "paper      same, with PDF, PNG and SVG figures"
