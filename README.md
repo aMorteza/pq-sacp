@@ -118,62 +118,87 @@ content but not a wire format.
 
 ## Results
 
-> **Being regenerated.** The numbers below come from the previous reference
-> run (v0.5), which used the binary encoding and did not include CAP or the
-> baseline comparison. The reference run is being repeated with the published
-> JSON format; ratios between suites change little, absolute byte counts
-> roughly double.
-
 From the reference run in [`docs/reference-run/`](docs/reference-run/): Intel
 Xeon w7-3455 (24 cores, 48 threads), Python 3.12, `cryptography` 51.0.1
-(OpenSSL 4.1.1), liboqs 0.18.0-dev. [FINDINGS.md](docs/reference-run/FINDINGS.md)
-answers each research question; [tables.md](docs/reference-run/tables.md) and
-the [CSV files](docs/reference-run/csv/) hold every number.
+(OpenSSL 4.1.1), liboqs 0.18.0-dev, commit `877bb35`, 5 repetitions with fresh
+keys. [FINDINGS.md](docs/reference-run/FINDINGS.md) answers each research
+question; [tables.md](docs/reference-run/tables.md) and the
+[CSV files](docs/reference-run/csv/) hold every number. Sizes are in the
+published JSON format; a binary encoding of the same fields roughly halves
+them.
+
+**Baseline (RQ0).** The classical reimplementation matches the published
+protocol and lands close to the paper's own measurements, on faster hardware
+(the paper used an Intel Core i7-12700K):
+
+| Classical SACP | Paper [1] | This run |
+|---|---:|---:|
+| Handshake bytes (JSON) | 1,284 B | 1,499 B |
+| Handshake latency, loopback | 1.94 ms | 0.69 ms |
+| Ed25519 sign / verify | 52.1 / 98.3 µs | 22.3 / 71.1 µs |
+| X25519 shared secret | 47.8 µs | 24.5 µs |
+| Signed verdict: sign / verify | 52.1 / 98.3 µs | 29.3 / 80.7 µs |
+
+The paper does not specify how certificates and identifiers are encoded,
+which explains the byte difference. AES-256-GCM on 1 KB is the outlier
+(0.5 µs here, 12.4 µs published); the published description does not say what
+that timing includes.
+
+**Post-quantum migration (RQ1–RQ8).**
 
 | Suite | Full handshake | Cached certificates | Resumed (fresh KEM) | CPU full / resumed (ms) | NB-IoT full / resumed (s, modelled) |
 |---|---:|---:|---:|---:|---:|
-| `C` (classical) | 592 B | 456 B | 274 B | 0.51 / 0.15 | 0.98 / 0.94 |
-| `HK` | 2,872 B | 2,734 B | 2,552 B | 0.66 / 0.31 | 1.28 / 1.24 |
-| `PQ` | 19,628 B | 9,160 B | 2,488 B | 0.76 / 0.20 | 3.52 / 1.23 |
-| `PQ44` | 14,798 B | 7,384 B | 2,490 B | 0.55 / 0.20 | 2.87 / 1.23 |
-| `PQ87` | 27,050 B | 12,662 B | 3,354 B | 0.93 / 0.27 | 4.51 / 1.35 |
-| `HQ` | 33,184 B | 22,716 B | 16,044 B | 1.39 / 0.77 | 5.93 / 3.04 |
-| `SLH` | 67,547 B | 35,055 B | 2,553 B | 1,221 / 0.31 | 12.93 / 1.24 |
-| `FN` | 6,946 B | 3,874 B | 2,488 B | 0.65 / 0.21 | 1.83 / 1.23 |
+| `C` (classical) | 1,499 B | 1,242 B | 697 B | 0.57 / 0.19 | 1.10 / 0.99 |
+| `HK` | 6,059 B | 5,798 B | 5,247 B | 0.77 / 0.41 | 1.71 / 1.60 |
+| `PQ` | 39,571 B | 18,650 B | 5,119 B | 1.19 / 0.30 | 6.78 / 1.58 |
+| `PQ44` | 29,911 B | 15,098 B | 5,121 B | 0.90 / 0.30 | 5.49 / 1.58 |
+| `PQ87` | 54,415 B | 25,654 B | 6,849 B | 1.54 / 0.38 | 9.36 / 1.81 |
+| `HQ` | 66,683 B | 45,762 B | 32,231 B | 2.29 / 1.29 | 10.99 / 5.80 |
+| `SLH` | 135,409 B | 70,440 B | 5,248 B | 1,191 / 0.41 | 22.55 / 1.60 |
+| `FN` | 14,207 B | 8,078 B | 5,119 B | 0.87 / 0.30 | 2.80 / 1.58 |
 
-* **RQ1. Signatures, not key exchange, make the handshake large.** A post-quantum
-  handshake (`PQ`) is 33× the classical one, and 87% of its bytes are
-  certificates and CertificateVerify; ML-KEM accounts for 12%. CPU grows far
-  less (1.5×): on this processor ML-KEM-768 encapsulation (27 µs) is faster
-  than an X25519 exchange (48 µs).
-* **RQ2. Resumption makes the signature scheme a one-time cost.** Full handshakes
-  vary 51× across the suites with an ML-KEM exchange; resumed ones vary only
-  1.3× (2.5–3.4 KB). Even hash-based SLH-DSA authentication (67.5 KB, 1.2 s of
-  CPU) is paid once per pair of agents.
+* **RQ1. Signatures, not key exchange, make the handshake large.** A
+  post-quantum handshake (`PQ`) is 26× the classical one; 87% of its bytes
+  are certificates and CertificateVerify, 11% key exchange. CPU grows 2.1×.
+  The encoding is a cost of its own: in binary the same handshake is 19.7 KB,
+  and on a WAN link (60 ms RTT) the JSON version's second flight (19.7 KB)
+  exceeds TCP's initial window and costs an extra round trip (157 ms against
+  91 ms classical, modelled), while the binary one (9.8 KB) does not.
+* **RQ2. Resumption makes the signature scheme a one-time cost.** It cuts a
+  `PQ` handshake by 87% with forward secrecy kept, and 4× in CPU. Full
+  handshakes vary 48× across the suites with an ML-KEM exchange; resumed
+  ones only 1.3×.
 * **RQ3. Per-record signatures need batching.** Signing every record with
-  ML-DSA-65, as SACP does [1], adds 3,340 B and 164 µs to each
-  1 KB record. Merkle checkpoints over 64 records cut this to 84 B and 6 µs,
-  at a worst-case attribution delay of 0.63 s at 100 records/s.
+  ML-DSA-65, as SACP does (Eq. 9), adds 3,340 B and 164 µs to each 1 KB
+  record. Merkle checkpoints over 64 records cut this to 84 B and 6 µs, at a
+  worst-case attribution delay of 0.63 s at 100 records/s.
 * **RQ4. Hedges against a lattice failure have very different prices.** An
-  external PSK costs nothing measurable; adding HQC-3 costs +69% bytes and
-  keeps resumption large; ML-KEM-1024 + ML-DSA-87 costs +38%; hash-based
-  audit anchors cost 39 B per record at B = 1024.
-* **RQ5. Constrained links feel the bytes** (modelled). On a WAN link the
-  migration adds about 3 ms; on an NB-IoT-class link (600 ms RTT, 60 kb/s) a
-  full `PQ` handshake takes 3.5 s against 1.0 s classical, and resumption
-  brings it back to 1.2 s.
+  external PSK costs nothing measurable; adding HQC-3 costs +69% and keeps
+  resumption at 32 KB; ML-KEM-1024 + ML-DSA-87 costs +38%; hash-based
+  SLH-DSA authentication costs 135 KB and 1.2 s once, then 5.2 KB per
+  resumption; hash-based audit anchors cost 39 B per record at B = 1024.
+  FN-DSA is the size fix (−64%), not a hedge.
+* **RQ5. Constrained links feel the bytes** (modelled). On an NB-IoT-class
+  link a full `PQ` handshake takes 6.8 s against 1.1 s classical; resumption
+  brings it to 1.6 s.
 * **RQ6. Intermittent clients pay the most** (simulation, missing-not-at-random
   availability). The least available decile, which carries the largest
   weights, pays 7.8× the median client per round. Resumption cuts its cost
-  from 7.8 KB to 1.0 KB per round and narrows the spread across signature
-  schemes from 9.7× to 1.4×.
-* **RQ7. Capacity is not the bottleneck.** 48 workers complete 26,658 full and
-  96,659 resumed `PQ` handshakes per second (classical: 37,272 full).
+  from 15.8 KB to 2.1 KB per round and narrows the spread across signature
+  schemes from 9.5× to 1.4×.
+* **RQ7. Capacity is not the bottleneck.** 48 workers complete 16,708 full
+  and 65,435 resumed `PQ` handshakes per second (classical: 34,010 full).
+* **RQ8. Verdict provenance migrates; capability attestation needs no
+  change.** A signed verdict (Eq. 10) grows from 352 B to 6,842 B with
+  ML-DSA-65 (1,556 B with FN-DSA). CAP's commitments are SHA-256, so its
+  messages are the same in every suite (5.1 KB for 64 samples); carried over
+  SACP records with a signature each, one run costs 5.5 KB classical and
+  18.4 KB with ML-DSA-65.
 
 <p align="center">
   <img src="docs/reference-run/figures/fig2_handshake_forms.png" width="100%"
        alt="Handshake bytes of full, cached-certificate and resumed handshakes per suite, log scale"><br>
-  <em>Handshake bytes by form. Resumption brings every suite with an ML-KEM exchange to 2.5–3.4 KB.</em>
+  <em>Handshake bytes by form. Resumption brings every suite except HQ to 5–7 KB.</em>
 </p>
 
 <p align="center">
@@ -183,15 +208,23 @@ the [CSV files](docs/reference-run/csv/) hold every number.
 </p>
 
 <p align="center">
+  <img src="docs/reference-run/figures/fig9_provenance.png" width="100%"
+       alt="Signed verdict size and bytes of one CAP run per suite"><br>
+  <em>Provenance: (a) one signed verdict; (b) one capability attestation over SACP records, against the CAP messages themselves (dotted).</em>
+</p>
+
+<p align="center">
   <img src="docs/reference-run/figures/fig7_availability.png" width="55%"
        alt="Handshake bytes per round against client availability, full and resumed"><br>
   <em>Intermittent clients (simulation): handshake bytes per round against availability, full (solid) and resumed (dashed).</em>
 </p>
 
 Byte counts are exact and the same on any machine. CPU times are specific to
-this processor and include Python's per-handshake overhead. Link times are
-modelled from the measured costs (the netem measurement needs root and was not
-run), and the availability results are a simulation driven by measured costs.
+this processor, include Python's per-message overhead (including JSON
+encoding), and were taken with the `powersave` frequency governor (no root to
+change it). Link times are modelled from the measured costs (the netem
+measurement needs root and was not run), and the availability results are a
+simulation driven by measured costs.
 
 ## Conclusion
 
@@ -200,7 +233,8 @@ not by swapping algorithms alone:
 
 1. **The cost is in authentication.** Migrating key establishment (`HK`) is
    cheap; post-quantum signatures and certificates are what make the
-   handshake 33× larger. Where size matters, FN-DSA cuts it by 65%.
+   handshake 26× larger. Where size matters, FN-DSA cuts it by 64%, and a
+   binary encoding halves it, which on a WAN also saves a round trip.
 2. **Resumption is the main lever.** It removes signatures from every
    handshake after the first, recovers 87% of the bytes with forward secrecy
    kept, and makes the choice of signature scheme, including hash-based
@@ -214,14 +248,17 @@ not by swapping algorithms alone:
    hash-based signatures hedge authentication and become affordable with
    resumption; HQC is the most expensive hedge because it also enlarges
    resumption.
-5. **The least available clients pay the most.** Under missing-not-at-random
+5. **Provenance survives.** Signed verdicts grow with the signature, but
+   remain small next to the handshake; capability attestation is hash-based
+   and needs no change.
+6. **The least available clients pay the most.** Under missing-not-at-random
    availability, the clients that carry the largest weights reconnect most
    and bear most of the handshake cost; resumption cuts their cost by about
    8× and makes it nearly independent of the signature scheme.
 
-**Limitations.** CPU times come from one machine and include Python's
-per-handshake overhead, which compresses the differences between suites; byte
-counts are exact. Constrained-link results are modelled, and the availability
+**Limitations.** CPU times come from one machine, with a dynamic frequency
+governor, and include Python's per-message overhead, which compresses the
+differences between suites; byte counts are exact. Constrained-link results are modelled, and the availability
 results are simulated from measured costs. Formal verification of the
 extended protocol (for example in Tamarin or ProVerif) is future work.
 
