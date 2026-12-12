@@ -91,8 +91,8 @@ the security-argument sketches. Its main elements:
 | `SLHf` | X25519 + ML-KEM-768 | SLH-DSA-SHA2-192f | same, fast signing |
 | `FN` | ML-KEM-768 | FN-DSA-512 (Falcon, padded) [12] | smallest lattice signatures |
 
-**Measurement.** One command (`python -m bench.run --preset final`) runs ten
-experiments and generates the report:
+**Measurement.** One command (`python -m bench.run --preset final`) runs
+thirteen experiments and generates the report:
 
 | Experiment | What it does | RQ | Kind |
 |---|---|---|---|
@@ -258,8 +258,8 @@ not by swapping algorithms alone:
 
 **Limitations.** CPU times come from one machine, with a dynamic frequency
 governor, and include Python's per-message overhead, which compresses the
-differences between suites; byte counts are exact. Constrained-link results are modelled, and the availability
-results are simulated from measured costs. Formal verification of the
+differences between suites; byte counts are exact. Constrained-link results
+are modelled, and the availability results are simulated from measured costs. Formal verification of the
 extended protocol (for example in Tamarin or ProVerif) is future work.
 
 ## Reproducing the results
@@ -315,6 +315,7 @@ results/final-<host>-<date>/
 | `fig6_links` | Handshake time on LTE-M- and NB-IoT-class links (netem-measured when available) |
 | `fig7_availability` | Per-round handshake bytes against client availability, full vs resumed |
 | `fig8_throughput` | Handshakes per second against worker processes |
+| `fig9_provenance` | Signed-verdict size and one capability attestation per suite |
 
 Figures use a colour-vision-safe palette with hatches or markers, so they also
 read in greyscale. Each figure has a table and a CSV with the same numbers.

@@ -115,6 +115,10 @@ def test_report_outputs(tiny_run):
         "fig9_provenance.pdf",
     ):
         assert f in figs, f
+    hs_tex = open(os.path.join(rep, "tables", "handshake.tex")).read()
+    pq_row = next(line for line in hs_tex.splitlines() if line.strip().startswith("PQ &"))
+    assert pq_row.count("\\textbf{") == 1  # the key number is bold, once
+    assert "Bold: the value discussed in the text." in hs_tex
     findings = open(os.path.join(rep, "FINDINGS.md")).read()
     assert "RQ1" in findings and "[handshake]" in findings
     assert "RQ0" in findings and "1,284 B" in findings and "RQ8" in findings
