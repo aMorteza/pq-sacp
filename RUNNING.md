@@ -11,7 +11,8 @@ being modelled. Running on a GPU server is fine; its CPU is what gets measured.
 
 ```bash
 ssh you@server
-python3 --version     # 3.11 or newer (otherwise see "Python too old" below)
+python3 --version     # 3.12 or newer; if older, setup tells you how to fix it
+ldd --version         # glibc 2.28 or newer (RHEL/Rocky 8+, Ubuntu 20.04+)
 git --version
 gcc --version         # or: cc --version
 nproc                 # CPUs you may use
@@ -38,11 +39,23 @@ the repository).
 ## 3. Set up (once)
 
 ```bash
-scripts/setup.sh                # creates .venv, installs, builds liboqs
+bash scripts/setup.sh           # creates .venv, installs, builds liboqs
 source .venv/bin/activate       # in every new terminal before using python
 ```
 
-Setup ends with `10 suites: C HK H PQ PQ44 PQ87 HQ SLH SLHf FN`. To leave
+Setup finds Python 3.12 or newer by itself, installs the exact package
+versions in `requirements.txt` (the versions the published results used) and
+ends with `10 suites: C HK H PQ PQ44 PQ87 HQ SLH SLHf FN`.
+
+If the server only has an older Python, setup stops and prints the fix. No
+root needed:
+
+```bash
+python3 -m pip install --user uv
+~/.local/bin/uv python install 3.12
+bash scripts/setup.sh                    # now finds Python 3.12 itself
+```
+ To leave
 the environment later, type `deactivate`. The `make` targets use `.venv`
 even when it is not activated.
 
@@ -189,7 +202,7 @@ make paper  RUN=results/final-<host>-<date>     # adds SVG figures
 cd ~/pq-sacp
 git pull
 source .venv/bin/activate
-pip install -e ".[report,dev]"     # only if dependencies changed
+bash scripts/setup.sh              # only if requirements.txt changed
 ```
 
 ## Options
@@ -210,13 +223,15 @@ pip install -e ".[report,dev]"     # only if dependencies changed
 
 | Symptom | Fix |
 |---|---|
-| **Python too old** (`3.11 or newer is required`) | On a cluster try `module avail python` and `module load python/3.12`. Otherwise, without root: `curl -LsSf https://astral.sh/uv/install.sh \| sh`, then `~/.local/bin/uv python install 3.12` and `PYTHON=$(~/.local/bin/uv python find 3.12) scripts/setup.sh` |
-| `ERROR: No matching distribution found for cryptography>=50` | `python -m pip install -U pip`, then rerun setup; very old Linux (glibc older than 2.28) needs a newer machine or container |
+| `Python 3.12 or newer is required` | `python3 -m pip install --user uv`, then `~/.local/bin/uv python install 3.12`, then `bash scripts/setup.sh` (step 3). On a cluster, `module load python/3.12` also works |
+| `glibc ... is too old` | The server's Linux is older than RHEL 8 / Ubuntu 20.04. Use another machine, or run inside a container: `apptainer exec docker://python:3.12 bash scripts/setup.sh`, then prefix every command with `apptainer exec docker://python:3.12` |
+| `Permission denied` on a script | run it with `bash`, as written here (`bash scripts/setup.sh`) |
+| `No matching distribution found` during setup | the Python is too old or the glibc is (rows above) |
 | `a C compiler (gcc or clang) is required` | `module load gcc` on a cluster, or ask the administrator for `build-essential` |
-| Setup lists only 6 suites | liboqs failed to build or load: `scripts/build_liboqs.sh --force` and read its output |
+| Setup lists only 6 suites | liboqs failed to build or load: `bash scripts/build_liboqs.sh --force` and read its output |
 | `ABORT: test suite failed` in `run.log` | `make test` shows which test |
 | `warning: machine is busy` in `run.log` | other jobs are running; results will be noisier (stop with Ctrl-C and resume later) |
 | `netem: will be skipped` | expected without sudo; see step 6 |
 | `... already has results` | add `--resume`, or choose another `--out` |
-| `localhost` is slow after an interrupted netem run | `sudo scripts/netem.sh clear` |
+| `localhost` is slow after an interrupted netem run | `sudo bash scripts/netem.sh clear` |
 | `git clone` asks for a password | use a personal access token (step 2), or make the repository public |

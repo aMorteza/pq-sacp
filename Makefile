@@ -21,13 +21,13 @@ help:
 	@echo "paper      same, with PDF, PNG and SVG figures"
 
 setup:
-	scripts/setup.sh
+	bash scripts/setup.sh
 
 install:
 	$(PY) -m pip install -e ".[report,dev]"
 
 liboqs:
-	PYTHON=$(PY) scripts/build_liboqs.sh
+	PYTHON=$(PY) bash scripts/build_liboqs.sh
 
 test:
 	$(PY) -m pytest

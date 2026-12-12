@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/aMorteza/pq-sacp/actions/workflows/ci.yml/badge.svg)](https://github.com/aMorteza/pq-sacp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
 
 A post-quantum extension of SACP, the Secure Agent Communication Protocol of
 González-Gorrín and Prieto-Blázquez (*Scientific Reports*, 2026,
@@ -21,12 +21,13 @@ anchors. `DESIGN.md` describes each mechanism and its security argument.
 
 ## Quick start
 
-Linux or macOS, Python 3.11 or newer, git and a C compiler. No root needed.
+Linux (glibc 2.28 or newer) or macOS, Python 3.12 or newer, git and a C compiler.
+No root needed. `requirements.txt` pins the exact package versions.
 
 ```bash
 git clone https://github.com/aMorteza/pq-sacp.git
 cd pq-sacp
-scripts/setup.sh                 # .venv, dependencies, pinned liboqs (about 2 minutes)
+bash scripts/setup.sh            # .venv, dependencies, pinned liboqs (about 2 minutes)
 source .venv/bin/activate
 make test-fast                   # about 30 seconds
 make smoke                       # every experiment at tiny sizes, about 3 minutes
@@ -123,7 +124,8 @@ read in greyscale. Each figure has a table and a CSV with the same numbers.
 | `bench/exp_*.py` | The experiments |
 | `bench/report.py`, `findings.py`, `style.py` | CSV, tables, figures, findings |
 | `tests/` | Protocol, resumption, hedge and pipeline tests (SLH-DSA cases are marked `slow`) |
-| `scripts/setup.sh` | One-time setup |
+| `requirements.txt` | Exact package versions used for the published results |
+| `scripts/setup.sh` | One-time setup: finds Python 3.12+, creates `.venv`, installs `requirements.txt`, builds liboqs |
 | `scripts/build_liboqs.sh` | Builds the pinned liboqs into `.deps/` |
 | `scripts/netem.sh` | Link emulation on loopback, used by the netem experiment |
 | `DESIGN.md` | Threat model, design decisions, security-argument sketches |
