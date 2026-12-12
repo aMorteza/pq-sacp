@@ -81,8 +81,10 @@ Timings are only as good as the machine is quiet.
 * GPU training jobs from other users also use CPU for data loading; check
   `nvidia-smi` and `top` for them.
 * If you have sudo, fix the CPU frequency:
-  `sudo cpupower frequency-set -g performance`. Without sudo, skip it; the
-  governor is recorded in `environment.json` either way.
+  `sudo cpupower frequency-set -g performance`. Without sudo you cannot; the
+  governor is recorded in `environment.json` and stated in FINDINGS.md, so
+  report it as a limitation (with `powersave`, the processor still boosts
+  under load, but microsecond timings vary more).
 
 ## 6. Run the study
 
@@ -106,8 +108,10 @@ tail -f ~/pq-sacp/results/final-*/run.log # or just watch the log
 The run, in order: full test suite (the run stops if a test fails) →
 primitives → handshakes → loopback TCP → record layer → attribution → link
 model → measured links (netem) → availability simulation → throughput →
-report. On a 2-core VM it took 27 minutes without netem; netem adds 20–30
-minutes. More cores add a few minutes to the throughput experiment.
+report. On a 24-core Xeon the previous version took 30 minutes; the
+baseline, verdict and CAP experiments and the JSON format add roughly as
+much again, so plan for about an hour (netem, when it runs, adds 20–30
+minutes). Overnight is plenty.
 
 **Measured links (netem).** It shapes the loopback interface with `tc` and
 needs root, so it runs only after `sudo -v` (or as root); the run keeps the

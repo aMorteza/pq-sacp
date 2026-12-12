@@ -33,6 +33,25 @@ fail, and to make each failure survivable at a known cost:
 
 ## 1. What changes and what does not
 
+**Baseline.** The classical suite is SACP exactly as published: Algorithm 1,
+Eqs. 3–10 and the Capability Attestation Protocol (Algorithm 2), with
+handshake, verdict and CAP messages in the published JSON format
+(Appendix B: `SESSION_INIT_V3` with `version`, `role`, `sender_id`, `cert`,
+`kex_pk`, `nonce`, `timestamp`; flow 2 adds `cert_verify` and `finished`;
+`DETECTION_RESULT` for verdicts). Binary fields are hex-encoded, as the
+paper shows for signatures, and messages are serialised canonically so that
+both parties hash identical transcript bytes. Each party also checks that
+`sender_id` matches the identity in the certificate. A compact binary
+encoding of the same fields is kept for measurement only.
+
+**CAP needs no migration.** Its commitments are SHA-256 with 256-bit
+blinding factors. Binding rests on collision resistance, which a quantum
+adversary reduces to about 2^85 work (Brassard–Høyer–Tapp), and hiding on the
+blinding factor, so the protocol is unchanged in every suite. What changes is
+its transport: CAP messages are SACP records, so with a signature on every
+record (Eq. 9) each run carries four post-quantum signatures (`cap`
+experiment).
+
 The three-flow structure, transcript hashing (Eq. 3), CertificateVerify over the
 running transcript, HKDF binding (Eq. 4), directional keys, sequence-bound AEAD
 (Eqs. 5–8), the 64-entry replay window and signed verdicts (Eq. 10) are kept as

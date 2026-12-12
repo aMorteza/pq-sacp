@@ -7,7 +7,7 @@ authors:
     given-names: Amirhosein
     affiliation: "The University of Texas at Arlington"
 license: MIT
-version: 0.5.0
+version: 0.6.0
 date-released: 2026-12-12
 repository-code: "https://github.com/aMorteza/pq-sacp"
 keywords:
