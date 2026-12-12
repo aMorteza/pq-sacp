@@ -4,6 +4,7 @@ cross-family hybrid KEM, and hash-based audit anchors."""
 import os
 
 import pytest
+from conftest import edit, flip
 
 from pqsacp import (
     CA,
@@ -20,6 +21,7 @@ from pqsacp import (
     handshake,
     resume,
 )
+from pqsacp.handshake import FIN_FIELDS, resp_fields
 
 FAST = [s for s in SUITES if not s.startswith("SLH")]
 
@@ -122,10 +124,13 @@ def test_cross_family_tampered_component_rejected():
         pytest.skip("needs liboqs")
     a, b = _pair("HQ")
     i, r = Initiator(a), Responder(b)
-    m2 = bytearray(r.flow2(i.flow1()))
-    m2[len(m2) // 2] ^= 1  # lands inside the HQC ciphertext
+    m2 = r.flow2(i.flow1())
+    names = resp_fields(a.suite) + FIN_FIELDS
+    ct = a.codec.unpack(m2, "SESSION_RESP_V3", names)["kex_ct"]
+    hqc_byte = 1088 + 100  # components: ML-KEM-768 (1,088 B), then HQC-3, then X25519
+    bad = edit(a, m2, "SESSION_RESP_V3", names, kex_ct=flip(ct, hqc_byte))
     with pytest.raises(ProtocolError):
-        i.flow3(bytes(m2))
+        i.flow3(bad)
 
 
 # ------------------------------------------------------ hash-based anchors

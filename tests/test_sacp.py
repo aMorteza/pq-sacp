@@ -3,7 +3,7 @@
 import os
 
 import pytest
-from conftest import suite_params
+from conftest import edit, suite_params
 
 from pqsacp import (
     CA,
@@ -18,8 +18,9 @@ from pqsacp import (
     sign_verdict,
     verify_verdict,
 )
+from pqsacp.handshake import INIT_FIELDS
 from pqsacp.merkle import merkle_leaf, merkle_proof, merkle_root, merkle_verify
-from pqsacp.wire import dec, enc, sha256
+from pqsacp.wire import sha256
 
 
 @pytest.fixture(params=suite_params())
@@ -89,9 +90,8 @@ def test_ephemeral_key_substitution_is_detected(world):
     suite, _, a, b = world
     i, r = Initiator(a), Responder(b)
     m1 = i.flow1()
-    ver, role, cert, _, n = dec(m1[1:], 5)
     _, attacker_pk = suite.kem.keygen()
-    forged = b"\x01" + enc(ver, role, cert, attacker_pk, n)
+    forged = edit(a, m1, "SESSION_INIT_V3", INIT_FIELDS, kex_pk=attacker_pk)
     m2 = r.flow2(forged)
     with pytest.raises(ProtocolError, match="CertificateVerify"):
         i.flow3(m2)
@@ -132,8 +132,7 @@ def test_downgrade_by_rewriting_version_detected():
     ca = CA.create(suite)
     a, b = Agent.enroll(b"a", ca), Agent.enroll(b"b", ca)
     m1 = Initiator(a).flow1()
-    _, role, cert, pk, n = dec(m1[1:], 5)
-    forged = b"\x01" + enc(SUITES["C"].version, role, cert, pk, n)
+    forged = edit(a, m1, "SESSION_INIT_V3", INIT_FIELDS, version=SUITES["C"].version.decode())
     with pytest.raises(ProtocolError):
         Responder(b).flow2(forged)
 

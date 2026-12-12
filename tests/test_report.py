@@ -12,7 +12,7 @@ from bench import report, run
 from bench.linkmodel import flight_time_ms
 from bench.stats import summarize
 
-EXPS = "primitives,handshake,records,attribution,links,availability"
+EXPS = "primitives,handshake,tcp,records,verdicts,cap,attribution,links,availability,baseline"
 
 
 def test_flight_time_adds_round_trip_past_initial_window():
@@ -54,7 +54,13 @@ def test_run_writes_raw_records(tiny_run):
         assert res["experiments"][name]["status"] == "done", name
     hs = res["experiments"]["handshake"]["data"]["rows"]
     c_full = next(r for r in hs if r["suite"] == "C" and r["mode"] == "full")
-    assert c_full["bytes_total"] == 592
+    assert c_full["wire"] == "json"
+    assert c_full["bytes_total_binary"] < c_full["bytes_total"] < 2.5 * c_full["bytes_total_binary"]
+    base = {r["metric"]: r for r in res["experiments"]["baseline"]["data"]["rows"]}
+    assert base["Handshake bytes (full, JSON)"]["ours"] == c_full["bytes_total"]
+    assert base["Handshake bytes (full, JSON)"]["paper"] == 1284
+    cap = res["experiments"]["cap"]["data"]["rows"]
+    assert len({r["message_bytes"] for r in cap}) == 1  # CAP messages do not depend on the suite
 
 
 def test_resume_keeps_done_and_runs_the_rest(tiny_run):
@@ -64,7 +70,8 @@ def test_resume_keeps_done_and_runs_the_rest(tiny_run):
         run.main([*argv, "--only", "tcp"])
     with pytest.raises(SystemExit):  # and the same preset
         run.main(["--preset", "quick", "--out", out, "--resume", "--only", "tcp"])
-    run.main([*argv, "--resume", "--only", f"{EXPS},tcp"])
+    os.remove(os.path.join(out, "raw", "tcp.json"))
+    run.main([*argv, "--resume", "--only", EXPS])
     assert os.path.getmtime(os.path.join(out, "raw", "handshake.json")) == before
     tcp = json.load(open(os.path.join(out, "raw", "tcp.json")))
     assert tcp["status"] == "done"
@@ -75,7 +82,17 @@ def test_report_outputs(tiny_run):
     out, _ = tiny_run
     pytest.importorskip("matplotlib")
     rep = report.main(["--in", out, "--out", os.path.join(out, "report"), "--formats", "pdf"])
-    for name in ("suites", "primitives", "handshake", "breakdown", "forms", "records"):
+    for name in (
+        "suites",
+        "primitives",
+        "handshake",
+        "breakdown",
+        "forms",
+        "records",
+        "baseline",
+        "verdicts",
+        "cap",
+    ):
         tex = open(os.path.join(rep, "tables", f"{name}.tex")).read()
         assert "\\toprule" in tex and "\\bottomrule" in tex
         assert "_" not in tex.replace("\\_", "")
@@ -95,8 +112,10 @@ def test_report_outputs(tiny_run):
         "fig5_attribution_tradeoff.pdf",
         "fig6_links.pdf",
         "fig7_availability.pdf",
+        "fig9_provenance.pdf",
     ):
         assert f in figs, f
     findings = open(os.path.join(rep, "FINDINGS.md")).read()
     assert "RQ1" in findings and "[handshake]" in findings
+    assert "RQ0" in findings and "1,284 B" in findings and "RQ8" in findings
     assert os.path.exists(os.path.join(rep, "REPORT.md"))

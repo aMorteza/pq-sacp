@@ -26,3 +26,28 @@ def suite_params():
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "slow: SLH-DSA suites (minutes)")
+
+
+# ----------------------------------------------------------- message editing
+# Attack tests modify one named field and re-encode, so they exercise the
+# protocol checks rather than the parser, whatever the wire format.
+
+
+def fields(agent, msg: bytes, mtype: str, names, optional=()):
+    return agent.codec.unpack(msg, mtype, list(names), tuple(optional))
+
+
+def repack(agent, mtype: str, f: dict) -> bytes:
+    return agent.codec.pack(mtype, list(f.items()))
+
+
+def edit(agent, msg: bytes, mtype: str, names, optional=(), **changes) -> bytes:
+    f = fields(agent, msg, mtype, names, optional)
+    f.update(changes)
+    return repack(agent, mtype, f)
+
+
+def flip(value: bytes, pos: int = -1) -> bytes:
+    b = bytearray(value)
+    b[pos] ^= 1
+    return bytes(b)

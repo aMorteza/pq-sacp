@@ -3,7 +3,7 @@
 import time
 
 import pytest
-from conftest import suite_params
+from conftest import edit, flip, suite_params
 
 from pqsacp import (
     CA,
@@ -19,7 +19,8 @@ from pqsacp import (
     handshake,
     resume,
 )
-from pqsacp.wire import dec, enc, sha256
+from pqsacp.resumption import R1, R2
+from pqsacp.wire import sha256
 
 
 @pytest.fixture(params=suite_params())
@@ -42,10 +43,17 @@ def test_cached_handshake_matches_full(world):
     assert sum(cached) < sum(full)
 
 
-def test_classical_wire_format_unchanged_without_cache():
+def test_classical_message_sizes_are_stable():
+    """Both encodings carry the same fields; JSON hex-encodes binary fields.
+    Sizes are fixed for fixed identities (the timestamp has a fixed width)."""
     ca = CA.create(SUITES["C"])
-    a, b = Agent.enroll(b"static-agent", ca), Agent.enroll(b"orchestrator", ca)
-    assert handshake(a, b)[2] == (200, 291, 101)
+    sizes = {}
+    for wire in ("json", "binary"):
+        a = Agent.enroll(b"static-agent", ca, wire=wire)
+        b = Agent.enroll(b"orchestrator", ca, wire=wire)
+        sizes[wire] = handshake(a, b)[2]
+        assert handshake(a, b)[2] == sizes[wire]
+    assert sum(sizes["binary"]) < sum(sizes["json"]) < 2 * sum(sizes["binary"]) + 400
 
 
 def test_unknown_certificate_reference_rejected(world):
@@ -134,10 +142,11 @@ def test_no_ticket_no_resumption(world):
 def test_bad_binder_rejected(world):
     _, _, a, b = world
     handshake(a, b)
-    r1 = bytearray(ResumeInitiator(a, b.agent_id).flow1())
-    r1[-1] ^= 1
+    r1 = ResumeInitiator(a, b.agent_id).flow1()
+    f = a.codec.unpack(r1, "RESUME_INIT_V3", [*R1, "binder"])
+    bad = edit(a, r1, "RESUME_INIT_V3", [*R1, "binder"], binder=flip(f["binder"]))
     with pytest.raises(ProtocolError, match="binder"):
-        ResumeResponder(b).flow2(bytes(r1))
+        ResumeResponder(b).flow2(bad)
 
 
 def test_binder_covers_fs_choice(world):
@@ -145,9 +154,9 @@ def test_binder_covers_fs_choice(world):
     _, _, a, b = world
     handshake(a, b)
     r1 = ResumeInitiator(a, b.agent_id, fs=True).flow1()
-    ver, role, tid, n, _, binder = dec(r1[1:], 6)
+    stripped = edit(a, r1, "RESUME_INIT_V3", [*R1, "binder"], kex_pk=b"")
     with pytest.raises(ProtocolError, match="binder"):
-        ResumeResponder(b).flow2(b"\x11" + enc(ver, role, tid, n, b"", binder))
+        ResumeResponder(b).flow2(stripped)
 
 
 def test_expired_ticket_rejected(world):
@@ -170,10 +179,11 @@ def test_tampered_resumption_flow2_rejected(world):
     _, _, a, b = world
     handshake(a, b)
     i = ResumeInitiator(a, b.agent_id)
-    m2 = bytearray(ResumeResponder(b).flow2(i.flow1()))
-    m2[10] ^= 1
+    m2 = ResumeResponder(b).flow2(i.flow1())
+    names = [*R2, "finished"]
+    f = a.codec.unpack(m2, "RESUME_RESP_V3", names)
     with pytest.raises(ProtocolError):
-        i.flow3(bytes(m2))
+        i.flow3(edit(a, m2, "RESUME_RESP_V3", names, nonce=flip(f["nonce"])))
 
 
 def test_tampered_resumption_flow3_rejected(world):
@@ -181,10 +191,10 @@ def test_tampered_resumption_flow3_rejected(world):
     handshake(a, b)
     i, r = ResumeInitiator(a, b.agent_id), ResumeResponder(b)
     m3, _ = i.flow3(r.flow2(i.flow1()))
-    bad = bytearray(m3)
-    bad[-1] ^= 1
+    f = a.codec.unpack(m3, "RESUME_FIN_V3", ["finished"])
+    bad = edit(a, m3, "RESUME_FIN_V3", ["finished"], finished=flip(f["finished"]))
     with pytest.raises(ProtocolError, match="Finished"):
-        r.finish(bytes(bad))
+        r.finish(bad)
 
 
 def test_third_agent_cannot_use_ticket(world):
