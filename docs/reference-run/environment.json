@@ -1,8 +1,8 @@
 {
   "schema": 3,
-  "started_utc": "2026-12-12T03:26:49Z",
-  "pq_sacp_commit": "8b47b02",
-  "pq_sacp_dirty": true,
+  "started_utc": "2026-12-12T06:03:30Z",
+  "pq_sacp_commit": "877bb35",
+  "pq_sacp_dirty": false,
   "python": "3.12.16",
   "cryptography": "51.0.1",
   "openssl": "OpenSSL 4.1.1 1 Dec 2026",
@@ -17,9 +17,9 @@
   "cpus": 48,
   "cpus_usable": 48,
   "loadavg_start": [
-    0.02,
-    0.17,
-    0.12
+    0.22,
+    0.05,
+    0.02
   ],
   "cpu_governor": "powersave",
   "gpu": "NVIDIA RTX A5000\nNVIDIA RTX A5000\nNVIDIA RTX A5000 (not used: all cryptography runs on the CPU)",
@@ -61,6 +61,11 @@
       64,
       256,
       1024
+    ],
+    "cap_ks": [
+      16,
+      64,
+      256
     ],
     "netem_profiles": [
       [

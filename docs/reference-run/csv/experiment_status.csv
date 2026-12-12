@@ -1,11 +1,14 @@
 experiment,status,reason,seconds
-tests,done,,203.0
-primitives,done,,87.9
-handshake,done,,258.4
-tcp,done,,223.5
-records,done,,308.4
+tests,done,,198.8
+primitives,done,,87.8
+handshake,done,,288.3
+tcp,done,,235.1
+records,done,,309.6
+verdicts,done,,71.7
+cap,done,,301.2
 attribution,done,,0.0
 links,done,,0.0
 netem,skipped,needs root: run `sudo -v` just before starting (sudo caches the password) or run the netem step later with `python -m bench.run --resume --out <dir> --only netem`,0.0
-availability,done,,0.7
-throughput,done,,707.2
+availability,done,,0.8
+throughput,done,,707.3
+baseline,done,,0.0
