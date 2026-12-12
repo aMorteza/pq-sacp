@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+from .codec import DEFAULT_WIRE, Codec, codec
 from .suites import Suite
 from .wire import ProtocolError, dec, enc, sha256
 
@@ -58,6 +59,7 @@ class Agent:
     sig_pk: bytes
     cert: bytes
     ticket_lifetime: float = 3600.0
+    wire: str = DEFAULT_WIRE  # message encoding; both parties must use the same
     # Certificates this agent has verified under the CA, keyed by SHA-256.
     cert_cache: dict = field(default_factory=dict, repr=False)
     # Resumption tickets: held for peers we initiated to, issued to peers we answered.
@@ -69,6 +71,14 @@ class Agent:
     psks: dict = field(default_factory=dict, repr=False)  # peer_id -> bytes
     # Optional audit-anchor key under a separate (hash-based) root of trust.
     anchor: AnchorKey | None = field(default=None, repr=False)
+
+    @property
+    def codec(self) -> Codec:
+        return codec(self.wire)
+
+    @property
+    def name(self) -> str:
+        return self.agent_id.decode()
 
     def set_psk(self, peer_id: bytes, psk: bytes):
         if len(psk) < 16:

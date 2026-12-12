@@ -3,6 +3,7 @@ external pre-shared keys."""
 
 from __future__ import annotations
 
+import datetime as dt
 import hmac
 import os
 from dataclasses import dataclass
@@ -11,7 +12,23 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .pki import Agent, store_ticket
-from .wire import ProtocolError, dec, dec_all, enc, sha256, transcript_hash
+from .wire import ProtocolError, sha256, transcript_hash
+
+# Field order of the published session messages (Appendix B).
+INIT_FIELDS = ["version", "role", "sender_id", "cert", "kex_pk", "nonce", "timestamp"]
+FIN_FIELDS = ["cert_verify", "finished"]
+
+
+def rfc3339_now() -> str:
+    return dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def resp_fields(suite) -> list[str]:
+    """Flow 2 carries the flow-1 fields with role R. For the classical suite the
+    key share is the responder's X25519 public key, as published; for the
+    KEM suites it is a KEM ciphertext."""
+    kex = "kex_pk" if suite.id == "C" else "kex_ct"
+    return ["version", "role", "sender_id", "cert", kex, "nonce", "timestamp"]
 
 
 def kdf(ikm: bytes, n_i: bytes, n_j: bytes, ctx: bytes, label: bytes, n: int = 32) -> bytes:
@@ -60,23 +77,39 @@ class Initiator:
         self.peer_cert_ref, self.send_cert_ref = peer_cert_ref, send_cert_ref
 
     def flow1(self) -> bytes:
-        self.n_i = os.urandom(32)
-        self.kex_sk, self.kex_pk = self.s.kem.keygen()
+        c = self.me.codec
+        self.n_i = os.urandom(32)  # line 1
+        self.kex_sk, self.kex_pk = self.s.kem.keygen()  # line 2
         cert_field = sha256(self.me.cert) if self.send_cert_ref else self.me.cert
-        fields = [self.s.version, b"I", cert_field, self.kex_pk, self.n_i]
+        fields = [
+            ("version", self.s.version.decode()),
+            ("role", "I"),
+            ("sender_id", self.me.name),
+            ("cert", cert_field),
+            ("kex_pk", self.kex_pk),
+            ("nonce", self.n_i),
+            ("timestamp", rfc3339_now()),
+        ]
         if self.peer_cert_ref is not None:
-            fields.append(self.peer_cert_ref)
-        self.m1 = b"\x01" + enc(*fields)
+            fields.append(("peer_cert_ref", self.peer_cert_ref))
+        self.m1 = c.pack("SESSION_INIT_V3", fields)  # line 3
         return self.m1
 
     def flow3(self, m2: bytes) -> tuple[bytes, HandshakeResult]:
-        if not m2 or m2[0] != 0x02:
-            raise ProtocolError("unexpected message type")
-        role, cert_field_j, kex_ct_j, n_j, cv_j, fin_j = dec(m2[1:], 6)
-        if role != b"R" or len(n_j) != 32 or len(kex_ct_j) != self.s.kem.ct_len:
+        c, names = self.me.codec, resp_fields(self.s)
+        f = c.unpack(m2, "SESSION_RESP_V3", names + FIN_FIELDS)
+        kex_ct_j, n_j, cv_j, fin_j = f[names[4]], f["nonce"], f["cert_verify"], f["finished"]
+        if (
+            f["version"] != self.s.version.decode()
+            or f["role"] != "R"
+            or len(n_j) != 32
+            or len(kex_ct_j) != self.s.kem.ct_len
+        ):
             raise ProtocolError("malformed flow 2")
-        m2_0 = b"\x02" + enc(role, cert_field_j, kex_ct_j, n_j)
-        cert_j, id_j, pk_sig_j = self.me.resolve_cert(cert_field_j)  # line 13
+        m2_0 = c.pack("SESSION_RESP_V3", [(k, f[k]) for k in names])
+        cert_j, id_j, pk_sig_j = self.me.resolve_cert(f["cert"])  # line 13
+        if f["sender_id"].encode() != id_j:
+            raise ProtocolError("sender_id does not match the certificate")
         th2 = transcript_hash(self.s.version, self.m1, m2_0)  # line 14
         if not self.s.sig.verify(pk_sig_j, cv_j, b"sacp-cv" + th2):  # line 15
             raise ProtocolError("responder CertificateVerify invalid")
@@ -94,7 +127,7 @@ class Initiator:
         th3 = transcript_hash(self.s.version, self.m1, m2)  # line 21
         cv_i = self.s.sig.sign(self.me.sig_sk, b"sacp-cv" + th3)  # line 22
         fin_i = hmac.new(k_fin, b"fin-I" + th3 + cv_i, "sha256").digest()
-        m3 = b"\x03" + enc(cv_i, fin_i)
+        m3 = c.pack("SESSION_FIN_V3", [("cert_verify", cv_i), ("finished", fin_i)])  # line 24
         rms, tid = derive_resumption(ikm, self.n_i, n_j, ctx + th3)
         store_ticket(self.me, "I", tid, rms, id_j, pk_sig_j, sha256(cert_j))
         return m3, HandshakeResult(k_i2j, k_j2i, self.me.agent_id, id_j, pk_sig_j, th3)
@@ -107,18 +140,16 @@ class Responder:
         self.me, self.s = me, me.suite
 
     def flow2(self, m1: bytes) -> bytes:
-        if not m1 or m1[0] != 0x01:
-            raise ProtocolError("unexpected message type")
-        fields = dec_all(m1[1:])
-        if len(fields) not in (5, 6):
-            raise ProtocolError("malformed flow 1")
-        ver, role, cert_field_i, kex_pk_i, n_i = fields[:5]
-        peer_ref = fields[5] if len(fields) == 6 else None
-        if ver != self.s.version:
+        c = self.me.codec
+        f = c.unpack(m1, "SESSION_INIT_V3", INIT_FIELDS, optional=("peer_cert_ref",))
+        kex_pk_i, n_i, peer_ref = f["kex_pk"], f["nonce"], f.get("peer_cert_ref")
+        if f["version"] != self.s.version.decode():
             raise ProtocolError("version/suite mismatch")
-        if role != b"I" or len(n_i) != 32 or len(kex_pk_i) != self.s.kem.pk_len:
+        if f["role"] != "I" or len(n_i) != 32 or len(kex_pk_i) != self.s.kem.pk_len:
             raise ProtocolError("malformed flow 1")
-        self.cert_i, self.id_i, self.pk_sig_i = self.me.resolve_cert(cert_field_i)  # line 4
+        self.cert_i, self.id_i, self.pk_sig_i = self.me.resolve_cert(f["cert"])  # line 4
+        if f["sender_id"].encode() != self.id_i:
+            raise ProtocolError("sender_id does not match the certificate")
         n_j = os.urandom(32)  # line 5
         try:
             z, kex_ct_j = self.s.kem.encaps(kex_pk_i)  # lines 5, 8
@@ -126,7 +157,17 @@ class Responder:
             raise ProtocolError("key establishment failed") from e
         own_ref = sha256(self.me.cert)
         cert_field_j = own_ref if peer_ref == own_ref else self.me.cert
-        m2_0 = b"\x02" + enc(b"R", cert_field_j, kex_ct_j, n_j)  # line 6
+        names = resp_fields(self.s)
+        head = [
+            ("version", self.s.version.decode()),
+            ("role", "R"),
+            ("sender_id", self.me.name),
+            ("cert", cert_field_j),
+            (names[4], kex_ct_j),
+            ("nonce", n_j),
+            ("timestamp", rfc3339_now()),
+        ]
+        m2_0 = c.pack("SESSION_RESP_V3", head)  # line 6
         th2 = transcript_hash(self.s.version, m1, m2_0)  # line 7
         cv_j = self.s.sig.sign(self.me.sig_sk, b"sacp-cv" + th2)  # line 9
         self.ctx = _ctx(
@@ -134,15 +175,16 @@ class Responder:
         )
         z = self.me._ikm(z, self.id_i)  # + external PSK, if any
         self.k_i2j, self.k_j2i, self.k_fin = derive_keys(z, n_i, n_j, self.ctx)  # line 10
-        fin_j = hmac.new(self.k_fin, b"fin-R" + th2 + cv_j, "sha256").digest()
-        self.m2 = b"\x02" + enc(b"R", cert_field_j, kex_ct_j, n_j, cv_j, fin_j)
+        fin_j = hmac.new(self.k_fin, b"fin-R" + th2 + cv_j, "sha256").digest()  # line 11
+        self.m2 = c.pack(
+            "SESSION_RESP_V3", head + [("cert_verify", cv_j), ("finished", fin_j)]
+        )  # line 12
         self.m1, self.z, self.n_i, self.n_j = m1, z, n_i, n_j
         return self.m2
 
     def finish(self, m3: bytes) -> HandshakeResult:
-        if not m3 or m3[0] != 0x03:
-            raise ProtocolError("unexpected message type")
-        cv_i, fin_i = dec(m3[1:], 2)
+        f = self.me.codec.unpack(m3, "SESSION_FIN_V3", FIN_FIELDS)
+        cv_i, fin_i = f["cert_verify"], f["finished"]
         th3 = transcript_hash(self.s.version, self.m1, self.m2)
         if not self.s.sig.verify(self.pk_sig_i, cv_i, b"sacp-cv" + th3):  # line 25
             raise ProtocolError("initiator CertificateVerify invalid")

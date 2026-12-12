@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .pki import Agent
 from .suites import Suite
-from .wire import enc, sha256
+from .wire import ProtocolError, enc, sha256
 
 
 def sign_verdict(
@@ -34,3 +34,19 @@ def verify_verdict(sdr: dict, pk: bytes, suite: Suite) -> bool:
         sdr["agent_id"],
     )
     return suite.sig.verify(pk, sdr["signature"], b"sacp-sdr" + tbs)
+
+
+VERDICT_FIELDS = ["sample_hash", "verdict", "confidence", "agent_id", "timestamp", "signature"]
+
+
+def encode_verdict(sdr: dict, codec) -> bytes:
+    """The DETECTION_RESULT message of the published wire format (Appendix B)."""
+    vals = dict(sdr, agent_id=sdr["agent_id"].decode())
+    return codec.pack("DETECTION_RESULT", [(k, vals[k]) for k in VERDICT_FIELDS])
+
+
+def decode_verdict(msg: bytes, codec) -> dict:
+    f = codec.unpack(msg, "DETECTION_RESULT", VERDICT_FIELDS)
+    if f["verdict"] not in ("malicious", "benign") or not 0.0 <= f["confidence"] <= 1.0:
+        raise ProtocolError("malformed detection result")
+    return dict(f, agent_id=f["agent_id"].encode())
