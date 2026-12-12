@@ -118,6 +118,13 @@ def tex_escape(s):
         ("—", "--"),
         ("λ", r"$\lambda$"),
         ("≤", r"$\leq$"),
+        ("≥", r"$\geq$"),
+        ("−", r"$-$"),
+        ("–", "--"),
+        ("∞", r"$\infty$"),
+        ("ρ", r"$\rho$"),
+        ("µ", r"$\mu$"),
+        ("·", r"$\cdot$"),
     ]:
         out = out.replace(a, b)
     return out
@@ -887,8 +894,13 @@ def build_figures(R, out, formats):
                 k += 1
             ax.set_xscale("log", base=2)
             ax.set_yscale("log")
+            counts = sorted({r["workers"] for r in tp["rows"] if r["mode"] == m})
+            ax.set_xticks(counts)
+            ax.xaxis.set_minor_formatter(NullFormatter())
             ax.xaxis.set_major_formatter(FuncFormatter(gfmt))
-            ax.yaxis.set_major_formatter(FuncFormatter(gfmt))
+            ax.yaxis.set_major_formatter(
+                FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}")
+            )
             ax.yaxis.set_minor_formatter(NullFormatter())
             ax.set_xlabel("Worker processes")
             ax.set_title(f"({'ab'[modes.index(m)]}) {FORM_LABEL[m]}", loc="left")
