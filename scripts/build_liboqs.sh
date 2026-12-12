@@ -2,8 +2,8 @@
 # Build the pinned liboqs commit into .deps/oqs (no root needed).
 # Provides HQC, SLH-DSA and FN-DSA (Falcon) for suites HQ, SLH, SLHf and FN.
 #
-#   scripts/build_liboqs.sh            # build once (skips if already built)
-#   scripts/build_liboqs.sh --force    # rebuild
+#   bash scripts/build_liboqs.sh            # build once (skips if already built)
+#   bash scripts/build_liboqs.sh --force    # rebuild
 #
 # Needs git and a C compiler (gcc or clang). cmake and ninja are installed
 # into the active Python environment with pip if they are not on PATH.

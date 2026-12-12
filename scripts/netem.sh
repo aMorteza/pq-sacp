@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Emulate a constrained link on the loopback interface for the TCP benchmark.
 #
-#   sudo scripts/netem.sh lte-m      # 200 ms RTT, 1 Mbit/s
-#   sudo scripts/netem.sh nb-iot     # 600 ms RTT, 60 kbit/s
-#   sudo scripts/netem.sh wan        # 60 ms RTT, 50 Mbit/s
-#   sudo scripts/netem.sh custom <one-way delay> <rate> [loss]   e.g. custom 100ms 1mbit 1%
-#   sudo scripts/netem.sh status
-#   sudo scripts/netem.sh clear      # ALWAYS run this afterwards
+#   sudo bash scripts/netem.sh lte-m      # 200 ms RTT, 1 Mbit/s
+#   sudo bash scripts/netem.sh nb-iot     # 600 ms RTT, 60 kbit/s
+#   sudo bash scripts/netem.sh wan        # 60 ms RTT, 50 Mbit/s
+#   sudo bash scripts/netem.sh custom <one-way delay> <rate> [loss]   e.g. custom 100ms 1mbit 1%
+#   sudo bash scripts/netem.sh status
+#   sudo bash scripts/netem.sh clear      # ALWAYS run this afterwards
 #
 # netem on lo delays both directions, so the one-way delay is half the RTT.
 # The loopback MTU is lowered to 1500 so TCP segments and slow start behave as
